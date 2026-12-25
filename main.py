@@ -110,9 +110,15 @@ def on_batch(state, batch):
 
     wanted = ledger.desired_names()
     wanted_set = set(wanted)
+    if state.equity <= 0:
+        return []
     scale = int(state.hello["capital"].get("quote_scale", 6))
     one_dollar = 10 ** scale
+    # Fourteen percent is a ceiling to steer toward, never a debt: if the
+    # target itself rounds under a dollar there is nothing worth ordering.
     target_value = state.equity * TARGET_PERCENT // 100
+    if target_value < one_dollar:
+        return []
     topup_floor = target_value * TOPUP_FLOOR_PERCENT // 100
 
     exits = []
@@ -129,7 +135,10 @@ def on_batch(state, batch):
             )
 
     entries = []
-    spendable = state.cash
+    # Sell proceeds in this same reply do not fund buys, so the only purse
+    # is the cash already settled; clamp it so a negative print can never
+    # turn into a negative notional further down.
+    spendable = max(0, state.cash)
     for symbol in wanted:
         holding = state.positions.get(symbol)
         held_value = state.value(symbol, holding.qty) if holding else 0
